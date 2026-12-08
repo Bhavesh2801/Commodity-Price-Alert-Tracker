@@ -1,0 +1,379 @@
+// ------------------------------------------------------------
+// Project P218 : Commodity Price Alert Tracker
+// Language     : C++
+// Concepts     : Operator Overloading (> and +=), Exception Handling,
+//                Static Members, Constructors, Array of Objects
+// ------------------------------------------------------------
+// Idea: We keep a few commodities (gold, silver etc.) and every
+//       commodity has an alert threshold. The user enters daily
+//       prices. If a price goes above the threshold, an alert is
+//       created and saved with the date. Wrong prices (like
+//       negative or text) are handled using exceptions.
+// ------------------------------------------------------------
+
+#include <iostream>
+#include <iomanip>
+#include <string>
+using namespace std;
+
+const int MAX_COMMODITIES = 5;    // maximum commodities in the tracker
+const int MAX_ALERTS = 50;        // maximum alerts we can store
+
+// ---------------- Date structure ----------------
+struct Date {
+    int day;
+    int month;
+    int year;
+};
+
+// function to print a date like 05/12/2026
+void printDate(Date d) {
+    cout << right << setfill('0') << setw(2) << d.day << "/"
+         << setw(2) << d.month << "/" << d.year << setfill(' ');
+}
+
+// ---------------- Exception class ----------------
+// This object is thrown when the price entered is wrong
+class PriceException {
+private:
+    string message;
+
+public:
+    PriceException(string msg) {
+        message = msg;
+    }
+
+    string getMessage() const {
+        return message;
+    }
+};
+
+// ---------------- Commodity class ----------------
+class Commodity {
+private:
+    string name;
+    string unit;           // example: per 10 gm, per kg
+    double threshold;      // alert limit
+    double currentPrice;   // latest price entered
+    int priceCount;        // how many prices have been entered
+
+public:
+    // default constructor (needed for array of objects)
+    Commodity() {
+        name = "None";
+        unit = "";
+        threshold = 0;
+        currentPrice = 0;
+        priceCount = 0;
+    }
+
+    // parameterized constructor
+    Commodity(string n, string u, double t) {
+        name = n;
+        unit = u;
+        threshold = t;
+        currentPrice = 0;
+        priceCount = 0;
+    }
+
+    string getName() const { return name; }
+    string getUnit() const { return unit; }
+    double getThreshold() const { return threshold; }
+    double getCurrentPrice() const { return currentPrice; }
+    int getPriceCount() const { return priceCount; }
+
+    // operator += : records a new price for the commodity
+    // throws an exception if the price is not valid
+    Commodity& operator+=(double newPrice) {
+        if (newPrice <= 0) {
+            throw PriceException("Price cannot be zero or negative");
+        }
+        if (newPrice > 10000000) {
+            throw PriceException("Price is too large, please check it again");
+        }
+        currentPrice = newPrice;
+        priceCount++;
+        return *this;
+    }
+
+    // operator > : checks if the current price is more than the given limit
+    bool operator>(double limit) const {
+        return currentPrice > limit;
+    }
+};
+
+// ---------------- Alert class ----------------
+// One object stores one alert
+class Alert {
+private:
+    string commodityName;
+    double price;
+    double threshold;
+    Date date;
+
+    static int totalAlerts;   // static member : counts all alerts raised
+
+public:
+    Alert() {
+        commodityName = "";
+        price = 0;
+        threshold = 0;
+        date.day = 0;
+        date.month = 0;
+        date.year = 0;
+    }
+
+    // fill the alert and increase the static counter
+    void setAlert(string n, double p, double t, Date d) {
+        commodityName = n;
+        price = p;
+        threshold = t;
+        date = d;
+        totalAlerts++;
+    }
+
+    // print one row of the alert list
+    void show(int no) const {
+        cout << left << setw(4) << no;
+        printDate(date);
+        cout << "  " << left << setw(12) << commodityName
+             << right << setw(12) << price
+             << setw(12) << threshold
+             << setw(12) << (price - threshold) << endl;
+    }
+
+    // static function : can be called without any object
+    static int getTotalAlerts() {
+        return totalAlerts;
+    }
+};
+
+// static member must be defined outside the class
+int Alert::totalAlerts = 0;
+
+// ---------------- Tracker class ----------------
+class Tracker {
+private:
+    Commodity items[MAX_COMMODITIES];   // array of objects
+    int itemCount;
+    Alert alerts[MAX_ALERTS];           // array of alerts
+    int alertSize;
+
+public:
+    Tracker() {
+        itemCount = 0;
+        alertSize = 0;
+
+        // some commodities with their alert thresholds
+        addCommodity("Gold", "per 10 gm", 72000);
+        addCommodity("Silver", "per kg", 90000);
+        addCommodity("Crude Oil", "per barrel", 6500);
+        addCommodity("Wheat", "per quintal", 2500);
+        addCommodity("Cotton", "per quintal", 7000);
+    }
+
+    void addCommodity(string name, string unit, double threshold) {
+        if (itemCount < MAX_COMMODITIES) {
+            items[itemCount] = Commodity(name, unit, threshold);
+            itemCount++;
+        }
+    }
+
+    int getItemCount() const { return itemCount; }
+
+    string getItemName(int index) const {
+        return items[index].getName();
+    }
+
+    // records the price and raises an alert if needed
+    void recordPrice(int index, double price, Date d) {
+        items[index] += price;      // this can throw PriceException
+
+        cout << items[index].getName() << " price recorded: Rs. " << price << endl;
+
+        // using the overloaded > operator
+        if (items[index] > items[index].getThreshold()) {
+            if (alertSize < MAX_ALERTS) {
+                alerts[alertSize].setAlert(items[index].getName(), price,
+                                           items[index].getThreshold(), d);
+                alertSize++;
+                cout << "   *** ALERT! Price crossed the threshold of Rs. "
+                     << items[index].getThreshold() << " ***" << endl;
+            } else {
+                cout << "   Alert list is full, cannot save more alerts." << endl;
+            }
+        }
+    }
+
+    void showCommodities() const {
+        cout << "\n" << left << setw(4) << "No" << setw(12) << "Commodity"
+             << setw(14) << "Unit" << right << setw(12) << "Threshold"
+             << setw(14) << "Last Price" << endl;
+        cout << "----------------------------------------------------------" << endl;
+
+        for (int i = 0; i < itemCount; i++) {
+            cout << left << setw(4) << (i + 1)
+                 << setw(12) << items[i].getName()
+                 << setw(14) << items[i].getUnit()
+                 << right << setw(12) << items[i].getThreshold();
+
+            if (items[i].getPriceCount() == 0)
+                cout << setw(14) << "Not entered";
+            else
+                cout << setw(14) << items[i].getCurrentPrice();
+
+            cout << endl;
+        }
+    }
+
+    void showAlerts() const {
+        cout << "\n================= ALERT LIST =================" << endl;
+
+        if (alertSize == 0) {
+            cout << "No alerts raised yet." << endl;
+            return;
+        }
+
+        cout << left << setw(4) << "No" << setw(12) << "Date"
+             << setw(12) << "Commodity" << right << setw(12) << "Price"
+             << setw(12) << "Threshold" << setw(12) << "Above by" << endl;
+        cout << "------------------------------------------------------------" << endl;
+
+        for (int i = 0; i < alertSize; i++) {
+            alerts[i].show(i + 1);
+        }
+
+        cout << "------------------------------------------------------------" << endl;
+        cout << "Total alerts raised : " << Alert::getTotalAlerts() << endl;
+    }
+};
+
+// ---------------- Input functions ----------------
+
+// reads a date from the user and checks it
+Date readDate() {
+    Date d;
+    while (true) {
+        cout << "Enter date (dd mm yyyy): ";
+        cin >> d.day >> d.month >> d.year;
+
+        if (cin.fail()) {
+            cin.clear();
+            cin.ignore(1000, '\n');
+            cout << "Please enter numbers only." << endl;
+            continue;
+        }
+
+        if (d.day >= 1 && d.day <= 31 && d.month >= 1 && d.month <= 12
+            && d.year >= 2000 && d.year <= 2100) {
+            break;
+        }
+        cout << "Invalid date, try again." << endl;
+    }
+    return d;
+}
+
+// reads a price, throws exception if user types something that is not a number
+double readPrice() {
+    double p;
+    cin >> p;
+    if (cin.fail()) {
+        cin.clear();
+        cin.ignore(1000, '\n');
+        throw PriceException("Price must be a number");
+    }
+    return p;
+}
+
+// daily entry : price of every commodity for one date
+void enterDailyPrices(Tracker &t) {
+    Date d = readDate();
+
+    for (int i = 0; i < t.getItemCount(); i++) {
+        cout << "Enter price of " << t.getItemName(i) << ": Rs. ";
+
+        try {
+            double p = readPrice();
+            t.recordPrice(i, p, d);
+        }
+        catch (PriceException &e) {
+            cout << "   Error: " << e.getMessage() << ". This price is skipped." << endl;
+        }
+    }
+}
+
+// price of only one commodity
+void enterSinglePrice(Tracker &t) {
+    int no;
+    cout << "Enter commodity number (1-" << t.getItemCount() << "): ";
+    cin >> no;
+
+    if (cin.fail() || no < 1 || no > t.getItemCount()) {
+        cin.clear();
+        cin.ignore(1000, '\n');
+        cout << "Invalid commodity number." << endl;
+        return;
+    }
+
+    Date d = readDate();
+    cout << "Enter price of " << t.getItemName(no - 1) << ": Rs. ";
+
+    try {
+        double p = readPrice();
+        t.recordPrice(no - 1, p, d);
+    }
+    catch (PriceException &e) {
+        cout << "   Error: " << e.getMessage() << ". This price is skipped." << endl;
+    }
+}
+
+// ---------------- main ----------------
+int main() {
+    Tracker tracker;
+    int choice;
+
+    cout << fixed << setprecision(2);   // 2 digits after decimal point
+    cout << "COMMODITY PRICE ALERT TRACKER" << endl;
+
+    do {
+        cout << "\n------------ MENU ------------" << endl;
+        cout << "1. Show commodities" << endl;
+        cout << "2. Enter daily prices (all commodities)" << endl;
+        cout << "3. Enter price of one commodity" << endl;
+        cout << "4. Show alert list" << endl;
+        cout << "5. Exit" << endl;
+        cout << "Enter your choice: ";
+        cin >> choice;
+
+        if (cin.eof()) {
+            break;
+        }
+        if (cin.fail()) {
+            cin.clear();
+            cin.ignore(1000, '\n');
+            choice = 0;
+        }
+
+        switch (choice) {
+            case 1:
+                tracker.showCommodities();
+                break;
+            case 2:
+                enterDailyPrices(tracker);
+                break;
+            case 3:
+                enterSinglePrice(tracker);
+                break;
+            case 4:
+                tracker.showAlerts();
+                break;
+            case 5:
+                cout << "Thank you!" << endl;
+                break;
+            default:
+                cout << "Wrong choice, please try again." << endl;
+        }
+    } while (choice != 5);
+
+    return 0;
+}
